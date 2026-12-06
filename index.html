@@ -1,0 +1,200 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <title>Plant Disease Severity Predictor</title>
+    <style>
+        body {
+            font-family: Arial, sans-serif;
+            margin: 50px;
+            background-color: #f4f7f6;
+            display: flex;
+            justify-content: center;
+        }
+        .container {
+            max-width: 500px;
+            width: 100%;
+            background: white;
+            padding: 25px;
+            border-radius: 8px;
+            box-shadow: 0 4px 15px rgba(0,0,0,0.1);
+        }
+        h2 { color: #2e7d32; text-align: center; margin-top: 0; }
+        
+        /* Drag and Drop Zone */
+        .drop-zone {
+            border: 2px dashed #4caf50;
+            border-radius: 6px;
+            padding: 30px;
+            text-align: center;
+            background-color: #f9fbf9;
+            cursor: pointer;
+            transition: background 0.2s;
+            margin-bottom: 20px;
+        }
+        .drop-zone.drag-over {
+            background-color: #e8f5e9;
+            border-color: #2e7d32;
+        }
+        .drop-zone p {
+            margin: 0;
+            color: #555;
+            font-size: 16px;
+        }
+        
+        #preview {
+            max-width: 100%;
+            max-height: 250px;
+            margin-top: 15px;
+            border-radius: 4px;
+            display: none;
+            border: 1px solid #ddd;
+            margin-left: auto;
+            margin-right: auto;
+        }
+
+        button {
+            background-color: #4caf50;
+            color: white;
+            padding: 12px 15px;
+            border: none;
+            border-radius: 4px;
+            cursor: pointer;
+            width: 100%;
+            margin-top: 10px;
+            font-size: 16px;
+            font-weight: bold;
+        }
+        button:hover { background-color: #45a049; }
+        #result {
+            margin-top: 20px;
+            padding: 15px;
+            border-radius: 4px;
+            display: none;
+            text-align: left;
+            line-height: 1.5;
+        }
+    </style>
+</head>
+<body>
+
+<div class="container">
+    <h2>Plant Disease Predictor</h2>
+    
+    <p style="text-align: center; color: #666; margin-bottom: 25px;">
+        Upload a leaf image. OpenCV will extract the color and disease features instantly.
+    </p>
+
+    <!-- Drag and Drop Leaf Image Area -->
+    <div class="drop-zone" id="dropZone">
+        <p id="dropText">Drag & drop your leaf image here or click to select</p>
+        <input type="file" id="fileInput" accept="image/*" style="display: none;">
+        <img id="preview" alt="Leaf Preview">
+    </div>
+
+    <button id="uploadBtn" type="button">Upload & Predict Severity</button>
+
+    <div id="result"></div>
+</div>
+
+<script>
+    const dropZone = document.getElementById('dropZone');
+    const fileInput = document.getElementById('fileInput');
+    const preview = document.getElementById('preview');
+    const resultDiv = document.getElementById('result');
+    const uploadBtn = document.getElementById('uploadBtn');
+    const dropText = document.getElementById('dropText');
+    let selectedFile = null;
+
+    dropZone.addEventListener('click', () => fileInput.click());
+
+    dropZone.addEventListener('dragover', (e) => {
+        e.preventDefault();
+        dropZone.classList.add('drag-over');
+    });
+
+    dropZone.addEventListener('dragleave', () => {
+        dropZone.classList.remove('drag-over');
+    });
+
+    dropZone.addEventListener('drop', (e) => {
+        e.preventDefault();
+        dropZone.classList.remove('drag-over');
+        const files = e.dataTransfer.files;
+        if (files.length > 0) {
+            handleFile(files[0]);
+        }
+    });
+
+    fileInput.addEventListener('change', (e) => {
+        if (e.target.files.length > 0) {
+            handleFile(e.target.files[0]);
+        }
+    });
+
+    function handleFile(file) {
+        if (!file.type.startsWith('image/')) {
+            alert('Please select an image file.');
+            return;
+        }
+        selectedFile = file;
+        dropText.style.display = 'none';
+        const reader = new FileReader();
+        reader.onload = function(e) {
+            preview.src = e.target.result;
+            preview.style.display = 'block';
+        };
+        reader.readAsDataURL(file);
+    }
+
+    uploadBtn.addEventListener('click', async function() {
+        if (!selectedFile) {
+            alert('Please upload/drop an image first!');
+            return;
+        }
+
+        resultDiv.style.display = 'block';
+        resultDiv.style.backgroundColor = '#e0f7fa';
+        resultDiv.style.color = '#006064';
+        resultDiv.innerHTML = '<b>Processing image and segmenting scab disease...</b>';
+
+        const formData = new FormData();
+        formData.append('file', selectedFile);
+
+        try {
+            const response = await fetch('/predict', {
+                method: 'POST',
+                body: formData
+            });
+
+            const result = await response.json();
+
+            if (result.status === 'success') {
+                resultDiv.style.backgroundColor = '#e8f5e9';
+                resultDiv.style.color = '#2e7d32';
+                resultDiv.innerHTML = `
+                    <div style="font-size: 18px; font-weight: bold; margin-bottom: 10px;">
+                        Prediction: ${result.prediction} Severity
+                    </div>
+                    <hr style="border-color: #a5d6a7;">
+                    <b>Extracted Features:</b><br>
+                    - Mean Hue: ${result.extracted_features.mean_hue}<br>
+                    - Mean Saturation: ${result.extracted_features.mean_saturation}<br>
+                    - Mean Value: ${result.extracted_features.mean_value}<br>
+                    - Disease Severity Ratio: ${result.extracted_features.severity_percentage}%
+                `;
+            } else {
+                resultDiv.style.backgroundColor = '#ffebee';
+                resultDiv.style.color = '#c62828';
+                resultDiv.innerText = 'API Error: ' + (result.message || 'Unknown server error');
+            }
+        } catch (error) {
+            resultDiv.style.backgroundColor = '#ffebee';
+            resultDiv.style.color = '#c62828';
+            resultDiv.innerText = 'Network Error: Unable to connect to backend server.';
+            console.error(error);
+        }
+    });
+</script>
+</body>
+</html>
